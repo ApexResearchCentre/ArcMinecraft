@@ -12,7 +12,7 @@ env:
   SOURCE_REPO: ApexResearchCentre/ArcMinecraft
   ASSET_PATTERN: "*.zip"
   SITE_REPO: ApexResearchCentre/ArcMcDocs
-  SITE_BRANCH: main
+  SITE_BRANCH: master
   TARGET_DIR: "assets/mcpack"
   FILE_PREFIX: "arc"
 
