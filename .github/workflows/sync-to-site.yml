@@ -13,7 +13,7 @@ env:
   ASSET_PATTERN: "*.zip"
   SITE_REPO: ApexResearchCentre/ArcMcDocs
   SITE_BRANCH: master
-  TARGET_DIR: assets/mcpack
+  TARGET_DIR: docs/assets/mcpack
   FILE_PREFIX: arc
 
 jobs:
