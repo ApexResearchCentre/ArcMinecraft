@@ -7,7 +7,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/ApexResearchCentre/ArcMinecraft)](https://github.com/ApexResearchCentre/ArcMinecraft/releases/latest)
 
 ファイルの入手：Releases ページから最新の安定版をダウンロードしてください。
-インストールと設定：対応ランチャーでModパックをインポートしてください。現在、XMCL と Modrinth App を公式にサポートしています。
+インストールと設定：対応ランチャーでModパックをインポートしてください。現在、PCL2を公式にサポートしており、XMCLやModrinth Appなど、ほかの対応ランチャーも利用できます。
 
 クライアントの安定性とサーバーとの互換性を保つため、大型アップデートの際は毎回、新規インストールをおすすめします。  
 アップグレード前に、個人設定とローカルデータを手動でバックアップしてください。  

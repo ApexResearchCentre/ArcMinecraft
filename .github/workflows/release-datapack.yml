@@ -3,9 +3,10 @@ name: Release Datapacks
 run-name: datapack building and releasing
 
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_dispatch:
+  # push:
+  #   tags:
+  #     - 'v*'
 
 jobs:
   build-and-release:

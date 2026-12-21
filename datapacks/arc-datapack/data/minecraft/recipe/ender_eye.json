@@ -1,7 +1,7 @@
 {
     "type": "minecraft:crafting_shaped",
     "pattern": [
-        " # ",
+        "X# ",
         "PEB",
         " G "
     ],
@@ -20,6 +20,9 @@
         },
         "G": {
             "item": "minecraft:echo_shard"
+        },
+        "X": {
+            "item": "minecraft:barrier"
         }
     },
     "result": {

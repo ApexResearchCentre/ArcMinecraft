@@ -1,0 +1,77 @@
+name: Rename Release Asset & Sync to Website
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  SOURCE_REPO: ApexResearchCentre/ArcMinecraft
+  ASSET_PATTERN: "*.zip"
+  SITE_REPO: ApexResearchCentre/ArcMcDocs
+  SITE_BRANCH: main
+  TARGET_DIR: "assets/mcpack"
+  FILE_PREFIX: "arc"
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download latest release asset and get tag
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/asset
+          TAG=$(gh release view --repo "$SOURCE_REPO" --json tagName -q '.tagName')
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          gh release download "$TAG" --repo "$SOURCE_REPO" --pattern "$ASSET_PATTERN" --dir /tmp/asset
+          ls -la /tmp/asset
+
+      - name: Checkout static site repo
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SITE_REPO }}
+          ref: ${{ env.SITE_BRANCH }}
+          token: ${{ secrets.SITE_REPO_TOKEN }}
+          path: site-repo
+
+      - name: Rename release asset and sync to site repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FILE=$(ls /tmp/asset/* | head -n 1)
+          OLD_NAME=$(basename "$FILE")
+          EXT="${OLD_NAME##*.}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          NEW_NAME="${FILE_PREFIX}-${TAG}.${EXT}"
+
+          if [ "$OLD_NAME" != "$NEW_NAME" ]; then
+            cp -f "$FILE" "/tmp/$NEW_NAME"
+            gh release upload "$TAG" "/tmp/$NEW_NAME" --repo "$SOURCE_REPO" --clobber
+            gh release delete-asset "$TAG" "$OLD_NAME" --repo "$SOURCE_REPO" --yes
+            SRC_FILE="/tmp/$NEW_NAME"
+          else
+            SRC_FILE="$FILE"
+          fi
+
+          mkdir -p "site-repo/$TARGET_DIR"
+          rm -f "site-repo/$TARGET_DIR/${FILE_PREFIX}-"*."$EXT"
+          cp -f "$SRC_FILE" "site-repo/$TARGET_DIR/$NEW_NAME"
+          echo "Synced $NEW_NAME"
+
+      - name: Commit and push if changed
+        working-directory: site-repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A "$TARGET_DIR"
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: update modpack to ${{ steps.meta.outputs.tag }}"
+            git push origin "$SITE_BRANCH"
+          fi
