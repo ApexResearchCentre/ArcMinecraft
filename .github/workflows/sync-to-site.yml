@@ -1,3 +1,4 @@
+
 name: Rename Release Asset & Sync to Website
 
 on:
@@ -13,37 +14,72 @@ env:
   ASSET_PATTERN: "*.zip"
   SITE_REPO: ApexResearchCentre/ArcMcDocs
   SITE_BRANCH: master
-  TARGET_DIR: "assets/mcpack"
-  FILE_PREFIX: "arc"
+  TARGET_DIR: assets/mcpack
+  FILE_PREFIX: arc
 
 jobs:
   sync:
     runs-on: ubuntu-latest
+
     steps:
       - name: Download latest release asset and get tag
         id: meta
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -e
+
           mkdir -p /tmp/asset
+
           TAG=$(gh release view --repo "$SOURCE_REPO" --json tagName -q '.tagName')
+
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          gh release download "$TAG" --repo "$SOURCE_REPO" --pattern "$ASSET_PATTERN" --dir /tmp/asset
-          ls -la /tmp/asset
+
+          gh release download "$TAG" \
+            --repo "$SOURCE_REPO" \
+            --pattern "$ASSET_PATTERN" \
+            --dir /tmp/asset
+
+          ls -lah /tmp/asset
+
+          if [ -z "$(ls -A /tmp/asset)" ]; then
+            echo "Error: No release assets found."
+            exit 1
+          fi
 
       - name: Checkout static site repo
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SITE_REPO }}
-          ref: ${{ env.SITE_BRANCH }}
+          ref: master
           token: ${{ secrets.SITE_REPO_TOKEN }}
           path: site-repo
+          fetch-depth: 0
+
+      - name: Verify target branch
+        working-directory: site-repo
+        run: |
+          set -e
+
+          echo "Current branch:"
+          git branch --show-current
+
+          echo "Remote branch:"
+          git ls-remote --heads origin master
 
       - name: Rename release asset and sync to site repo
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          FILE=$(ls /tmp/asset/* | head -n 1)
+          set -e
+
+          FILE=$(find /tmp/asset -maxdepth 1 -type f -name '*.zip' | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "Error: No ZIP file found."
+            exit 1
+          fi
+
           OLD_NAME=$(basename "$FILE")
           EXT="${OLD_NAME##*.}"
           TAG="${{ steps.meta.outputs.tag }}"
@@ -51,27 +87,45 @@ jobs:
 
           if [ "$OLD_NAME" != "$NEW_NAME" ]; then
             cp -f "$FILE" "/tmp/$NEW_NAME"
-            gh release upload "$TAG" "/tmp/$NEW_NAME" --repo "$SOURCE_REPO" --clobber
-            gh release delete-asset "$TAG" "$OLD_NAME" --repo "$SOURCE_REPO" --yes
+
+            gh release upload "$TAG" "/tmp/$NEW_NAME" \
+              --repo "$SOURCE_REPO" \
+              --clobber
+
+            gh release delete-asset "$TAG" "$OLD_NAME" \
+              --repo "$SOURCE_REPO" \
+              --yes
+
             SRC_FILE="/tmp/$NEW_NAME"
           else
             SRC_FILE="$FILE"
           fi
 
           mkdir -p "site-repo/$TARGET_DIR"
-          rm -f "site-repo/$TARGET_DIR/${FILE_PREFIX}-"*."$EXT"
+
+          find "site-repo/$TARGET_DIR" \
+            -maxdepth 1 \
+            -type f \
+            -name "${FILE_PREFIX}-*.zip" \
+            -delete
+
           cp -f "$SRC_FILE" "site-repo/$TARGET_DIR/$NEW_NAME"
-          echo "Synced $NEW_NAME"
+
+          echo "Successfully synced: $NEW_NAME"
 
       - name: Commit and push if changed
         working-directory: site-repo
         run: |
+          set -e
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A "$TARGET_DIR"
+
           if git diff --cached --quiet; then
             echo "No changes to commit."
           else
             git commit -m "chore: update modpack to ${{ steps.meta.outputs.tag }}"
-            git push origin "$SITE_BRANCH"
+            git push origin HEAD:master
           fi
