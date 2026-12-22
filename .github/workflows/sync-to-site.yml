@@ -71,7 +71,7 @@ jobs:
           echo "Remote branch:"
           git ls-remote --heads origin master
 
-      - name: Rename release asset and sync to site repo
+      - name: Rename release asset, extract MRPACK and sync to site
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -106,12 +106,58 @@ jobs:
             SRC_FILE="$FILE"
           fi
 
-          # Sync to a fixed filename on the website repository
+          # Extract modpack.mrpack from the ZIP
+          mapfile -t MRPACK_PATHS < <(
+            unzip -Z1 "$SRC_FILE" | grep -E '(^|/)modpack\.mrpack$' || true
+          )
+
+          if [ "${#MRPACK_PATHS[@]}" -ne 1 ]; then
+            echo "Error: Expected exactly one modpack.mrpack in ZIP, found ${#MRPACK_PATHS[@]}."
+            exit 1
+          fi
+
+          MRPACK_FILE="/tmp/${FILE_PREFIX}-${TAG}.mrpack"
+
+          unzip -p "$SRC_FILE" "${MRPACK_PATHS[0]}" > "$MRPACK_FILE"
+
+          if [ ! -s "$MRPACK_FILE" ]; then
+            echo "Error: Extracted MRPACK is empty."
+            exit 1
+          fi
+
+          # Verify the extracted MRPACK archive
+          unzip -t "$MRPACK_FILE"
+
+          # Upload MRPACK to the same GitHub Release
+          gh release upload "$TAG" "$MRPACK_FILE" \
+            --repo "$SOURCE_REPO" \
+            --clobber
+
+          echo "Successfully uploaded: ${FILE_PREFIX}-${TAG}.mrpack"
+
+          # Update GitHub Release description
+          cat > /tmp/release-notes.md <<EOF
+          ## 升级说明
+
+          需要升级版本？下载下方的 ${FILE_PREFIX}-${TAG}.mrpack 文件，拖入启动器。
+
+          ## 📦 Update
+
+          Need to update? Download ${FILE_PREFIX}-${TAG}.mrpack below and drag it into a launcher.
+          EOF
+
+          gh release edit "$TAG" \
+            --repo "$SOURCE_REPO" \
+            --notes-file /tmp/release-notes.md
+
+          echo "Successfully updated Release description."
+
+          # Sync the ZIP to a fixed filename on the website repository
           mkdir -p "site-repo/$TARGET_DIR"
 
           cp -f "$SRC_FILE" "site-repo/$TARGET_DIR/arc-latest.zip"
 
-          echo "Successfully synced: $TARGET_DIR/${FILE_PREFIX}.zip"
+          echo "Successfully synced: $TARGET_DIR/arc-latest.zip"
 
       - name: Commit and push if changed
         working-directory: site-repo
